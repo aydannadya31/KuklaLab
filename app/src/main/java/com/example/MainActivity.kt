@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ai.configureAppCheck
 import com.example.ui.RigEditorScreen
 import com.example.ui.ScreenMode
 import com.example.ui.StageScreen
@@ -23,6 +24,10 @@ import com.example.ui.theme.KuklaLabTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure Firebase App Check with launch intent before Compose UI or ViewModels
+        configureAppCheck(this, intent)
+
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -45,25 +50,7 @@ class MainActivity : ComponentActivity() {
                     when (mode) {
                         ScreenMode.STAGE -> StageScreen(
                             uiState = uiState,
-                            physicsEngine = viewModel.physicsEngine,
-                            onPickPhotoUri = { uri -> viewModel.loadGalleryPhoto(context, uri) },
-                            onOpenRigEditor = viewModel::openRigEditor,
-                            onShareFrame = { viewModel.shareCurrentFrame(context) },
-                            onSelectStyle = viewModel::selectAnimationStyle,
-                            onTogglePlayPause = viewModel::togglePlayPause,
-                            onToggleSkeleton = viewModel::toggleShowSkeleton,
-                            onShowControlsSheet = viewModel::setShowControlsSheet,
-                            onSelectDemo = { demo -> viewModel.loadDemoCharacter(context, demo) },
-                            onSelectTheme = viewModel::setStageTheme,
-                            onGravityChange = viewModel::setGravityScale,
-                            onSpeedChange = viewModel::setSpeedMultiplier,
-                            onBouncinessChange = viewModel::setBounciness,
-                            onTiltGravityChange = viewModel::setUseTiltGravity,
-                            onShowSkeletonChange = viewModel::setShowSkeleton,
-                            onAddCustomPose = viewModel::addCustomKeyframe,
-                            onTogglePoseCapture = viewModel::togglePoseCaptureMode,
-                            onClearCustomPoses = viewModel::clearCustomKeyframes,
-                            onClearStatusMessage = viewModel::clearStatusMessage
+                            viewModel = viewModel
                         )
 
                         ScreenMode.RIG_EDITOR -> RigEditorScreen(

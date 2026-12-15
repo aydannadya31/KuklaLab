@@ -3,6 +3,8 @@
     <string name="action_pick_photo">Fotoğraf Seç</string>
     <string name="action_edit_rig">Eklemleri Ayarla</string>
     <string name="action_share_frame">Kare Paylaş</string>
+    <string name="action_record_gif">GIF Kaydet</string>
+    <string name="action_outfits">Kıyafet AI</string>
     <string name="action_auto_fit">Otomatik Hizala</string>
     <string name="action_apply_rig">Animasyona Başla</string>
     <string name="action_reset_pose">Sıfırla</string>

@@ -8,11 +8,19 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import com.example.model.AccessoryType
 import com.example.model.BodyPartId
+import com.example.model.ComicBurst
+import com.example.model.ForceFieldVisual
+import com.example.model.HazardBall
+import com.example.model.InteractionTool
 import com.example.model.JointId
 import com.example.model.NormalizedRig
 import com.example.model.PuppetAssets
+import com.example.model.ShockwaveRing
+import com.example.model.StageProp
 import com.example.model.StageTheme
+import com.example.model.TargetRing
 import com.example.model.Vec2
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -20,20 +28,42 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
+data class RenderPuppet(
+    val assets: PuppetAssets,
+    val joints: Map<JointId, Vec2>,
+    val bitmapToWorldScale: Float,
+    val grabbedJoint: JointId?,
+    val pointerTarget: Vec2?,
+    val pins: Map<JointId, Vec2>,
+    val trails: Map<JointId, List<Vec2>>,
+    val accessories: Set<AccessoryType>
+)
+
+data class StageRenderExtras(
+    val props: List<StageProp> = emptyList(),
+    val bursts: List<ComicBurst> = emptyList(),
+    val shockwaves: List<ShockwaveRing> = emptyList(),
+    val forceField: ForceFieldVisual = ForceFieldVisual(InteractionTool.GRAB, 0f, 0f, active = false),
+    val targetRing: TargetRing? = null,
+    val hazardBalls: List<HazardBall> = emptyList(),
+    val showTrails: Boolean = true,
+    val beatPulse: Float = 0f
+)
+
 /**
- * High-craft Android Canvas renderer used for both 60fps Jetpack Compose display
- * and crisp offscreen PNG snapshot export.
+ * High-craft Android Canvas renderer used for 60fps Jetpack Compose display,
+ * PNG snapshot export, and animated GIF clip recording.
  */
 object StageRenderer {
 
     private val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val bonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(210, 45, 212, 191) // NeonMint
+        color = Color.argb(210, 45, 212, 191)
         strokeWidth = 5f
         strokeCap = Paint.Cap.ROUND
     }
     private val jointFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(240, 255, 107, 53) // ElectricTangerine
+        color = Color.argb(240, 255, 107, 53)
         style = Paint.Style.FILL
     }
     private val jointStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -59,42 +89,65 @@ object StageRenderer {
         width: Float,
         height: Float,
         theme: StageTheme,
-        assets: PuppetAssets?,
-        joints: Map<JointId, Vec2>,
-        bitmapToWorldScale: Float,
+        puppets: List<RenderPuppet>,
         showSkeleton: Boolean,
-        grabbedJoint: JointId?,
-        pointerTarget: Vec2?
+        extras: StageRenderExtras = StageRenderExtras()
     ) {
         drawBackdrop(canvas, width, height, theme)
+        StageExtrasRenderer.drawBeatPulse(canvas, width, height, extras.beatPulse)
+        StageExtrasRenderer.drawMiniGameOverlay(canvas, extras.targetRing, extras.hazardBalls)
+        StageExtrasRenderer.drawStageProps(canvas, extras.props)
 
-        if (assets == null || joints.isEmpty()) return
-
-        // Floor shadow anchored directly beneath the character's pelvis
-        val pelvis = joints[JointId.PELVIS]
-        if (pelvis != null) {
-            val floorY = height * 0.93f
-            val altitude = (floorY - pelvis.y).coerceAtLeast(0f)
-            val shadowScale = (1f - (altitude / (height * 0.95f))).coerceIn(0.35f, 1.05f)
-            val shadowRadiusX = width * 0.19f * shadowScale
-            val shadowRadiusY = height * 0.024f * shadowScale
-            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    pelvis.x,
-                    floorY + 4f,
-                    shadowRadiusX.coerceAtLeast(10f),
-                    Color.argb((125 * shadowScale).toInt().coerceIn(25, 140), 0, 0, 0),
-                    Color.TRANSPARENT,
-                    Shader.TileMode.CLAMP
-                )
+        for (puppet in puppets) {
+            if (puppet.joints.isEmpty()) continue
+            if (extras.showTrails) {
+                StageExtrasRenderer.drawMotionTrails(canvas, puppet.trails)
             }
-            canvas.save()
-            canvas.scale(1f, shadowRadiusY / shadowRadiusX.coerceAtLeast(1f), pelvis.x, floorY + 4f)
-            canvas.drawCircle(pelvis.x, floorY + 4f, shadowRadiusX, shadowPaint)
-            canvas.restore()
+            drawFloorShadow(canvas, width, height, puppet.joints)
+            StageExtrasRenderer.drawBackAccessories(canvas, puppet.joints, puppet.accessories)
+            drawPuppetSprites(canvas, puppet.assets, puppet.joints, puppet.bitmapToWorldScale)
+            StageExtrasRenderer.drawFrontAccessories(canvas, puppet.joints, puppet.accessories)
+            StageExtrasRenderer.drawMarionettePins(canvas, puppet.pins)
+
+            if (showSkeleton) {
+                drawSkeletonOverlay(canvas, puppet.joints, puppet.grabbedJoint)
+            }
+            drawGrabTether(canvas, puppet.joints, puppet.grabbedJoint, puppet.pointerTarget)
         }
 
-        // Compute derived world hip sockets matching PhotoRigProcessor
+        StageExtrasRenderer.drawForceFieldAndShockwaves(canvas, extras.forceField, extras.shockwaves)
+        StageExtrasRenderer.drawComicBursts(canvas, extras.bursts)
+    }
+
+    private fun drawFloorShadow(canvas: Canvas, width: Float, height: Float, joints: Map<JointId, Vec2>) {
+        val pelvis = joints[JointId.PELVIS] ?: return
+        val floorY = height * 0.93f
+        val altitude = (floorY - pelvis.y).coerceAtLeast(0f)
+        val shadowScale = (1f - (altitude / (height * 0.95f))).coerceIn(0.35f, 1.05f)
+        val shadowRadiusX = width * 0.18f * shadowScale
+        val shadowRadiusY = height * 0.023f * shadowScale
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                pelvis.x,
+                floorY + 4f,
+                shadowRadiusX.coerceAtLeast(10f),
+                Color.argb((125 * shadowScale).toInt().coerceIn(25, 140), 0, 0, 0),
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.save()
+        canvas.scale(1f, shadowRadiusY / shadowRadiusX.coerceAtLeast(1f), pelvis.x, floorY + 4f)
+        canvas.drawCircle(pelvis.x, floorY + 4f, shadowRadiusX, shadowPaint)
+        canvas.restore()
+    }
+
+    private fun drawPuppetSprites(
+        canvas: Canvas,
+        assets: PuppetAssets,
+        joints: Map<JointId, Vec2>,
+        bitmapToWorldScale: Float
+    ) {
         val neck = joints[JointId.NECK] ?: return
         val lShoulder = joints[JointId.LEFT_SHOULDER] ?: return
         val rShoulder = joints[JointId.RIGHT_SHOULDER] ?: return
@@ -104,7 +157,6 @@ object StageRenderer {
         val lHip = pelvisPt + (lShoulder - rShoulder) * 0.27f + torsoDir * (torsoLen * 0.055f)
         val rHip = pelvisPt + (rShoulder - lShoulder) * 0.27f + torsoDir * (torsoLen * 0.055f)
 
-        // Draw articulated limb sprites in back-to-front Z order
         for (partId in drawOrder) {
             val part = assets.parts[partId] ?: continue
             val (start, end) = when (partId) {
@@ -124,40 +176,42 @@ object StageRenderer {
             val angleDeg = Math.toDegrees(atan2((end.y - start.y).toDouble(), (end.x - start.x).toDouble())).toFloat()
             val rawScaleX = liveLen / part.restLengthPx.coerceAtLeast(8f)
             val clampedScaleX = rawScaleX.coerceIn(bitmapToWorldScale * 0.84f, bitmapToWorldScale * 1.18f)
-            val scaleY = bitmapToWorldScale
 
             spriteMatrix.reset()
             spriteMatrix.postTranslate(-part.pivotX, -part.pivotY)
-            spriteMatrix.postScale(clampedScaleX, scaleY)
+            spriteMatrix.postScale(clampedScaleX, bitmapToWorldScale)
             spriteMatrix.postRotate(angleDeg)
             spriteMatrix.postTranslate(start.x, start.y)
 
             canvas.drawBitmap(part.bitmap, spriteMatrix, spritePaint)
         }
+    }
 
-        // Optional neon skeleton overlay
-        if (showSkeleton) {
-            for ((a, b) in NormalizedRig.SKELETON_BONES) {
-                val pa = joints[a] ?: continue
-                val pb = joints[b] ?: continue
-                canvas.drawLine(pa.x, pa.y, pb.x, pb.y, bonePaint)
-            }
-            for ((id, pos) in joints) {
-                val radius = if (id == grabbedJoint) 13f else 8.5f
-                canvas.drawCircle(pos.x, pos.y, radius, jointFillPaint)
-                canvas.drawCircle(pos.x, pos.y, radius, jointStrokePaint)
-            }
+    private fun drawSkeletonOverlay(canvas: Canvas, joints: Map<JointId, Vec2>, grabbedJoint: JointId?) {
+        for ((a, b) in NormalizedRig.SKELETON_BONES) {
+            val pa = joints[a] ?: continue
+            val pb = joints[b] ?: continue
+            canvas.drawLine(pa.x, pa.y, pb.x, pb.y, bonePaint)
         }
+        for ((id, pos) in joints) {
+            val radius = if (id == grabbedJoint) 13f else 8.5f
+            canvas.drawCircle(pos.x, pos.y, radius, jointFillPaint)
+            canvas.drawCircle(pos.x, pos.y, radius, jointStrokePaint)
+        }
+    }
 
-        // Touch grab tether line and glowing anchor
+    private fun drawGrabTether(
+        canvas: Canvas,
+        joints: Map<JointId, Vec2>,
+        grabbedJoint: JointId?,
+        pointerTarget: Vec2?
+    ) {
         if (grabbedJoint != null && pointerTarget != null) {
-            val anchor = joints[grabbedJoint]
-            if (anchor != null) {
-                canvas.drawLine(anchor.x, anchor.y, pointerTarget.x, pointerTarget.y, tetherPaint)
-                canvas.drawCircle(anchor.x, anchor.y, 18f, tetherGlowPaint)
-                canvas.drawCircle(pointerTarget.x, pointerTarget.y, 26f, tetherGlowPaint)
-                canvas.drawCircle(pointerTarget.x, pointerTarget.y, 9f, jointStrokePaint)
-            }
+            val anchor = joints[grabbedJoint] ?: return
+            canvas.drawLine(anchor.x, anchor.y, pointerTarget.x, pointerTarget.y, tetherPaint)
+            canvas.drawCircle(anchor.x, anchor.y, 18f, tetherGlowPaint)
+            canvas.drawCircle(pointerTarget.x, pointerTarget.y, 26f, tetherGlowPaint)
+            canvas.drawCircle(pointerTarget.x, pointerTarget.y, 9f, jointStrokePaint)
         }
     }
 
@@ -198,7 +252,6 @@ object StageRenderer {
                     Shader.TileMode.CLAMP
                 )
                 canvas.drawRect(0f, 0f, width, height, bgPaint)
-                // Warm stage spotlight cone
                 val spotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = RadialGradient(
                         width * 0.5f, height * 0.22f, max(width, height) * 0.65f,
@@ -258,16 +311,6 @@ object StageRenderer {
             val y = floorY + (height - floorY) * (t * t)
             canvas.drawLine(0f, y, width, y, gridPaint)
         }
-        // Subtle architectural top lines
-        val backPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(24, 255, 107, 53)
-            strokeWidth = 1.5f
-        }
-        for (i in 1..5) {
-            val y = (floorY / 6f) * i
-            canvas.drawLine(0f, y, width, y, backPaint)
-        }
-        // Keep vpY referenced cleanly for glow horizon
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 vpX, max(vpY, floorY * 0.7f), width * 0.55f,
@@ -309,12 +352,11 @@ object StageRenderer {
         width: Int,
         height: Int,
         theme: StageTheme,
-        assets: PuppetAssets?,
-        joints: Map<JointId, Vec2>,
+        puppets: List<RenderPuppet>,
         sourceStageW: Float,
         sourceStageH: Float,
-        bitmapToWorldScale: Float,
-        showSkeleton: Boolean
+        showSkeleton: Boolean,
+        extras: StageRenderExtras = StageRenderExtras()
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -328,69 +370,19 @@ object StageRenderer {
         canvas.save()
         canvas.translate(offsetX, offsetY)
         canvas.scale(scale, scale)
-        // Draw puppet + shadow directly without redrawing backdrop
-        val scaledJoints = joints
-        drawPuppetOnly(canvas, sourceStageW, sourceStageH, assets, scaledJoints, bitmapToWorldScale, showSkeleton)
+        StageExtrasRenderer.drawMiniGameOverlay(canvas, extras.targetRing, extras.hazardBalls)
+        StageExtrasRenderer.drawStageProps(canvas, extras.props)
+        for (p in puppets) {
+            if (p.joints.isEmpty()) continue
+            if (extras.showTrails) StageExtrasRenderer.drawMotionTrails(canvas, p.trails)
+            StageExtrasRenderer.drawBackAccessories(canvas, p.joints, p.accessories)
+            drawPuppetSprites(canvas, p.assets, p.joints, p.bitmapToWorldScale)
+            StageExtrasRenderer.drawFrontAccessories(canvas, p.joints, p.accessories)
+            StageExtrasRenderer.drawMarionettePins(canvas, p.pins)
+            if (showSkeleton) drawSkeletonOverlay(canvas, p.joints, null)
+        }
+        StageExtrasRenderer.drawComicBursts(canvas, extras.bursts)
         canvas.restore()
         return bmp
-    }
-
-    private fun drawPuppetOnly(
-        canvas: Canvas,
-        width: Float,
-        height: Float,
-        assets: PuppetAssets?,
-        joints: Map<JointId, Vec2>,
-        bitmapToWorldScale: Float,
-        showSkeleton: Boolean
-    ) {
-        if (assets == null || joints.isEmpty()) return
-        val neck = joints[JointId.NECK] ?: return
-        val lShoulder = joints[JointId.LEFT_SHOULDER] ?: return
-        val rShoulder = joints[JointId.RIGHT_SHOULDER] ?: return
-        val pelvisPt = joints[JointId.PELVIS] ?: return
-        val torsoDir = (pelvisPt - neck).normalized()
-        val torsoLen = neck.distanceTo(pelvisPt)
-        val lHip = pelvisPt + (lShoulder - rShoulder) * 0.27f + torsoDir * (torsoLen * 0.055f)
-        val rHip = pelvisPt + (rShoulder - lShoulder) * 0.27f + torsoDir * (torsoLen * 0.055f)
-
-        for (partId in drawOrder) {
-            val part = assets.parts[partId] ?: continue
-            val (start, end) = when (partId) {
-                BodyPartId.HEAD -> neck to (joints[JointId.HEAD] ?: continue)
-                BodyPartId.TORSO -> neck to pelvisPt
-                BodyPartId.LEFT_UPPER_ARM -> lShoulder to (joints[JointId.LEFT_ELBOW] ?: continue)
-                BodyPartId.RIGHT_UPPER_ARM -> rShoulder to (joints[JointId.RIGHT_ELBOW] ?: continue)
-                BodyPartId.LEFT_FOREARM -> (joints[JointId.LEFT_ELBOW] ?: continue) to (joints[JointId.LEFT_HAND] ?: continue)
-                BodyPartId.RIGHT_FOREARM -> (joints[JointId.RIGHT_ELBOW] ?: continue) to (joints[JointId.RIGHT_HAND] ?: continue)
-                BodyPartId.LEFT_THIGH -> lHip to (joints[JointId.LEFT_KNEE] ?: continue)
-                BodyPartId.RIGHT_THIGH -> rHip to (joints[JointId.RIGHT_KNEE] ?: continue)
-                BodyPartId.LEFT_SHIN -> (joints[JointId.LEFT_KNEE] ?: continue) to (joints[JointId.LEFT_FOOT] ?: continue)
-                BodyPartId.RIGHT_SHIN -> (joints[JointId.RIGHT_KNEE] ?: continue) to (joints[JointId.RIGHT_FOOT] ?: continue)
-            }
-            val liveLen = start.distanceTo(end)
-            val angleDeg = Math.toDegrees(atan2((end.y - start.y).toDouble(), (end.x - start.x).toDouble())).toFloat()
-            val clampedScaleX = (liveLen / part.restLengthPx.coerceAtLeast(8f))
-                .coerceIn(bitmapToWorldScale * 0.84f, bitmapToWorldScale * 1.18f)
-
-            spriteMatrix.reset()
-            spriteMatrix.postTranslate(-part.pivotX, -part.pivotY)
-            spriteMatrix.postScale(clampedScaleX, bitmapToWorldScale)
-            spriteMatrix.postRotate(angleDeg)
-            spriteMatrix.postTranslate(start.x, start.y)
-            canvas.drawBitmap(part.bitmap, spriteMatrix, spritePaint)
-        }
-
-        if (showSkeleton) {
-            for ((a, b) in NormalizedRig.SKELETON_BONES) {
-                val pa = joints[a] ?: continue
-                val pb = joints[b] ?: continue
-                canvas.drawLine(pa.x, pa.y, pb.x, pb.y, bonePaint)
-            }
-            for ((_, pos) in joints) {
-                canvas.drawCircle(pos.x, pos.y, 8.5f, jointFillPaint)
-                canvas.drawCircle(pos.x, pos.y, 8.5f, jointStrokePaint)
-            }
-        }
     }
 }

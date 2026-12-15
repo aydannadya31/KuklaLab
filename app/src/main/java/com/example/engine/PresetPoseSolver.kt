@@ -35,11 +35,12 @@ object PresetPoseSolver {
         stageHeight: Float,
         metrics: RestMetrics,
         customKeyframes: List<CustomKeyframe>,
-        rightInsetPx: Float = 0f
+        rightInsetPx: Float = 0f,
+        horizontalOffsetFrac: Float = 0f
     ): Map<JointId, Vec2> {
         val floorY = stageHeight * 0.93f
         val playWidth = (stageWidth - rightInsetPx).coerceAtLeast(stageWidth * 0.6f)
-        val centerX = playWidth * 0.5f
+        val centerX = playWidth * (0.5f + horizontalOffsetFrac).coerceIn(0.18f, 0.82f)
         val sandalSolePad = metrics.shinLen * 0.44f
         val standPelvisY = floorY - sandalSolePad - (metrics.thighLen + metrics.shinLen) * 0.98f
 
@@ -279,10 +280,23 @@ object PresetPoseSolver {
         keyframes: List<CustomKeyframe>
     ): Map<JointId, Vec2> {
         val count = keyframes.size
-        val phase = (timeSec * 1.35f) % count.toFloat()
-        val idxA = floor(phase).toInt() % count
+        val totalDuration = keyframes.sumOf { it.durationSec.coerceIn(0.2f, 3.0f).toDouble() }.toFloat().coerceAtLeast(0.4f)
+        var t = ((timeSec % totalDuration) + totalDuration) % totalDuration
+
+        var idxA = 0
+        for (i in keyframes.indices) {
+            val dur = keyframes[i].durationSec.coerceIn(0.2f, 3.0f)
+            if (t <= dur || i == count - 1) {
+                idxA = i
+                break
+            }
+            t -= dur
+        }
         val idxB = (idxA + 1) % count
-        val frac = smoothStep(phase - floor(phase))
+        val segDur = keyframes[idxA].durationSec.coerceIn(0.2f, 3.0f)
+        val rawFrac = (t / segDur).coerceIn(0f, 1f)
+        val frac = applyEasing(rawFrac, keyframes[idxA].easing)
+
         val frameA = keyframes[idxA].normalizedOffsets
         val frameB = keyframes[idxB].normalizedOffsets
         val scale = metrics.torsoLen
@@ -292,6 +306,19 @@ object PresetPoseSolver {
             val b = frameB[id] ?: Vec2(0f, 0f)
             val blended = Vec2(a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac)
             Vec2(centerX + blended.x * scale, standPelvisY + blended.y * scale)
+        }
+    }
+
+    private fun applyEasing(x: Float, easing: com.example.model.PoseEasing): Float {
+        val t = x.coerceIn(0f, 1f)
+        return when (easing) {
+            com.example.model.PoseEasing.LINEAR -> t
+            com.example.model.PoseEasing.SMOOTH -> smoothStep(t)
+            com.example.model.PoseEasing.BOUNCE -> {
+                // Elastic overshoot bounce easing
+                val inv = 1f - t
+                1f - inv * inv * abs(cos(t * PI.toFloat() * 1.5f))
+            }
         }
     }
 

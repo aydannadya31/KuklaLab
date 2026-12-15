@@ -247,5 +247,7 @@ enum class StageTheme(val titleTr: String) {
 data class CustomKeyframe(
     val id: Long,
     val label: String,
-    val normalizedOffsets: Map<JointId, Vec2>
+    val normalizedOffsets: Map<JointId, Vec2>,
+    val durationSec: Float = 0.75f,
+    val easing: PoseEasing = PoseEasing.SMOOTH
 )

@@ -237,6 +237,29 @@ object PhotoRigProcessor {
             }
         }
 
+        // Also clear enclosed studio-colored background pockets (e.g., triangle gap between arms/hips or between legs)
+        if (avgBorderDev < 22f) {
+            val tightThreshold = (hardThreshold * 0.76f).coerceIn(18f, 34f)
+            val interiorSoft = tightThreshold * 1.35f
+            for (y in 2 until h - 2) {
+                val row = y * w
+                for (x in 2 until w - 2) {
+                    val idx = row + x
+                    if (isBg[idx]) continue
+                    val d = colorDist(idx)
+                    if (d <= tightThreshold) {
+                        pixels[idx] = pixels[idx] and 0x00FFFFFF
+                        isBg[idx] = true
+                    } else if (d <= interiorSoft) {
+                        val f = ((d - tightThreshold) / (interiorSoft - tightThreshold)).coerceIn(0f, 1f)
+                        val c = pixels[idx]
+                        val newA = (Color.alpha(c) * f).roundToInt().coerceIn(0, 255)
+                        pixels[idx] = (newA shl 24) or (c and 0x00FFFFFF)
+                    }
+                }
+            }
+        }
+
         val out = pixels.copyOf()
         for (y in 1 until h - 1) {
             val row = y * w
@@ -268,6 +291,11 @@ object PhotoRigProcessor {
         }
     }
 
+    /**
+     * Silhouette-aware automatic joint estimation for full-body cutouts (especially AI A-pose renders).
+     * Scans horizontal foreground bands at anatomical heights (head, shoulders, hands, knees, feet)
+     * to snap the 13 ragdoll joints onto the subject's true silhouette proportions.
+     */
     fun autoEstimateRig(source: Bitmap): NormalizedRig {
         val cut = removeUniformBackground(source)
         val w = cut.width
@@ -281,7 +309,7 @@ object PhotoRigProcessor {
         var maxY = 0
         var fgCount = 0
 
-        val step = 3
+        val step = 2
         for (y in 0 until h step step) {
             val row = y * w
             for (x in 0 until w step step) {
@@ -299,15 +327,94 @@ object PhotoRigProcessor {
         val totalSampled = ((w / step) * (h / step)).coerceAtLeast(1)
         val fgRatio = fgCount.toFloat() / totalSampled.toFloat()
 
-        if (fgRatio in 0.08f..0.88f && (maxX - minX) > w * 0.18f && (maxY - minY) > h * 0.30f) {
-            val left = (minX.toFloat() / w).coerceIn(0.05f, 0.4f)
-            val right = (maxX.toFloat() / w).coerceIn(0.6f, 0.95f)
-            val top = (minY.toFloat() / h).coerceIn(0.02f, 0.35f)
-            val bottom = (maxY.toFloat() / h).coerceIn(0.65f, 0.98f)
-            return NormalizedRig.defaultForBounds(left, top, right, bottom)
+        if (fgRatio !in 0.06f..0.90f || (maxX - minX) < w * 0.16f || (maxY - minY) < h * 0.28f) {
+            return NormalizedRig.defaultForBounds(0.16f, 0.08f, 0.84f, 0.93f)
         }
 
-        return NormalizedRig.defaultForBounds(0.16f, 0.08f, 0.84f, 0.93f)
+        val bboxH = (maxY - minY).toFloat().coerceAtLeast(1f)
+        val bboxW = (maxX - minX).toFloat().coerceAtLeast(1f)
+
+        // Helper: find leftmost, rightmost, and center X of foreground pixels at a vertical fraction of bbox
+        fun scanBand(vFrac: Float): Triple<Float, Float, Float>? {
+            val yCenter = (minY + bboxH * vFrac).roundToInt().coerceIn(0, h - 1)
+            val yLo = (yCenter - 3).coerceAtLeast(0)
+            val yHi = (yCenter + 3).coerceAtMost(h - 1)
+            var bMinX = w
+            var bMaxX = 0
+            var sumX = 0L
+            var cnt = 0
+            for (y in yLo..yHi) {
+                val row = y * w
+                for (x in minX..maxX) {
+                    if (((pixels[row + x] ushr 24) and 0xFF) > 120) {
+                        if (x < bMinX) bMinX = x
+                        if (x > bMaxX) bMaxX = x
+                        sumX += x
+                        cnt++
+                    }
+                }
+            }
+            if (cnt < 6 || bMaxX <= bMinX) return null
+            return Triple(bMinX.toFloat() / w, bMaxX.toFloat() / w, (sumX.toFloat() / cnt) / w)
+        }
+
+        val topNorm = (minY.toFloat() / h).coerceIn(0.02f, 0.30f)
+        val bottomNorm = (maxY.toFloat() / h).coerceIn(0.65f, 0.98f)
+        val hNorm = (bottomNorm - topNorm).coerceAtLeast(0.35f)
+        val wNorm = (bboxW / w).coerceIn(0.22f, 0.92f)
+
+        val headBand = scanBand(0.09f)
+        val cx = (headBand?.third ?: ((minX + maxX) * 0.5f / w)).coerceIn(0.25f, 0.75f)
+
+        val shoulderBand = scanBand(0.22f)
+        val elbowBand = scanBand(0.37f)
+        val handBand = scanBand(0.50f)
+        val kneeBand = scanBand(0.71f)
+        val footBand = scanBand(0.92f)
+
+        val shHalf = if (shoulderBand != null) {
+            ((shoulderBand.second - shoulderBand.first) * 0.36f).coerceIn(wNorm * 0.16f, wNorm * 0.28f)
+        } else wNorm * 0.21f
+
+        val elbowLeftX = if (elbowBand != null) {
+            (elbowBand.first + (cx - elbowBand.first) * 0.18f).coerceIn(0.06f, cx - shHalf)
+        } else cx - wNorm * 0.33f
+        val elbowRightX = if (elbowBand != null) {
+            (elbowBand.second - (elbowBand.second - cx) * 0.18f).coerceIn(cx + shHalf, 0.94f)
+        } else cx + wNorm * 0.33f
+
+        val handLeftX = if (handBand != null) {
+            (handBand.first + 0.025f).coerceIn(0.05f, elbowLeftX + 0.04f)
+        } else cx - wNorm * 0.43f
+        val handRightX = if (handBand != null) {
+            (handBand.second - 0.025f).coerceIn(elbowRightX - 0.04f, 0.95f)
+        } else cx + wNorm * 0.43f
+
+        val kneeHalf = if (kneeBand != null) {
+            ((kneeBand.second - kneeBand.first) * 0.29f).coerceIn(wNorm * 0.08f, wNorm * 0.22f)
+        } else wNorm * 0.14f
+
+        val footHalf = if (footBand != null) {
+            ((footBand.second - footBand.first) * 0.30f).coerceIn(wNorm * 0.07f, wNorm * 0.26f)
+        } else wNorm * 0.16f
+
+        return NormalizedRig(
+            mapOf(
+                JointId.HEAD to Vec2(cx, topNorm + hNorm * 0.105f),
+                JointId.NECK to Vec2(cx, topNorm + hNorm * 0.195f),
+                JointId.LEFT_SHOULDER to Vec2(cx - shHalf, topNorm + hNorm * 0.235f),
+                JointId.RIGHT_SHOULDER to Vec2(cx + shHalf, topNorm + hNorm * 0.235f),
+                JointId.LEFT_ELBOW to Vec2(elbowLeftX, topNorm + hNorm * 0.375f),
+                JointId.RIGHT_ELBOW to Vec2(elbowRightX, topNorm + hNorm * 0.375f),
+                JointId.LEFT_HAND to Vec2(handLeftX, topNorm + hNorm * 0.515f),
+                JointId.RIGHT_HAND to Vec2(handRightX, topNorm + hNorm * 0.515f),
+                JointId.PELVIS to Vec2(cx, topNorm + hNorm * 0.495f),
+                JointId.LEFT_KNEE to Vec2(cx - kneeHalf, topNorm + hNorm * 0.705f),
+                JointId.RIGHT_KNEE to Vec2(cx + kneeHalf, topNorm + hNorm * 0.705f),
+                JointId.LEFT_FOOT to Vec2(cx - footHalf, topNorm + hNorm * 0.935f),
+                JointId.RIGHT_FOOT to Vec2(cx + footHalf, topNorm + hNorm * 0.935f)
+            )
+        )
     }
 
     /**
