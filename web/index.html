@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>KuklaLab Web — 2D Ragdoll &amp; Animasyon Stüdyosu</title>
+  <title>KuklaLab Web — 2D Ragdoll, Kıyafet &amp; Animasyon Stüdyosu</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
@@ -11,6 +11,7 @@
 </head>
 <body>
   <input id="photoInput" type="file" accept="image/*" hidden />
+  <input id="secondPhotoInput" type="file" accept="image/*" hidden />
 
   <div class="app-shell">
     <!-- Left / Main Interactive Stage -->
@@ -28,29 +29,67 @@
 
         <div class="top-actions">
           <button id="btnPickPhoto" class="icon-btn primary" title="Fotoğraf Yükle">
-            <span>📷</span><span class="hide-mobile">Fotoğraf Seç</span>
+            <span>📷</span><span class="hide-mobile">Fotoğraf</span>
           </button>
           <button id="btnEditRig" class="icon-btn" title="Eklemleri Ayarla">
             <span>🦴</span><span class="hide-mobile">Eklemler</span>
           </button>
+          <button id="btnRecordClip" class="icon-btn" title="5 Saniyelik Animasyon Klibi Kaydet">
+            <span>🎬</span><span class="hide-mobile">Klip (5s)</span>
+          </button>
           <button id="btnDownloadFrame" class="icon-btn" title="Kareyi PNG İndir">
-            <span>⬇</span><span class="hide-mobile">Kare İndir</span>
+            <span>⬇</span><span class="hide-mobile">PNG</span>
           </button>
         </div>
       </header>
 
+      <!-- Non-overlapping Live Stage HUD Pills -->
+      <div class="stage-hud-stack">
+        <div id="recHud" class="hud-pill danger hidden">
+          <span class="rec-dot"></span>
+          <span id="recTimerLabel">Kayıt: 5.0s</span>
+        </div>
+        <div id="miniGameHud" class="hud-pill mint hidden">
+          <span id="miniGameTitle">🎯 Hedef Atışı</span>
+          <strong id="miniGameScore">0</strong>
+          <small id="miniGameHigh">Rekor: 0</small>
+          <button id="btnExitMiniGame" class="hud-mini-btn" title="Oyundan Çık">✕</button>
+        </div>
+        <div id="pinHud" class="hud-pill gold hidden">
+          <span id="pinCountLabel">📌 1 İğne</span>
+          <button id="btnClearPins" class="hud-mini-btn">İpleri Çöz</button>
+        </div>
+      </div>
+
       <aside class="action-rail" aria-label="Fizik Kontrolleri">
         <button id="btnPlayPause" class="rail-btn accent-primary" title="Duraklat"><span id="playIcon">⏸</span></button>
+        <button id="btnSlowMo" class="rail-btn" title="Ağır Çekim (0.25x)">🐢</button>
+        <button id="btnCycleTool" class="rail-btn accent-mint" title="Aktif Araç: Tut & Fırlat"><span id="railToolIcon">✋</span></button>
         <button id="btnJump" class="rail-btn accent-gold" title="Zıplat">⚡</button>
         <button id="btnTumble" class="rail-btn accent-mint" title="Sars">🎲</button>
-        <button id="btnRailSkeleton" class="rail-btn" title="İskelet Göster">👁</button>
         <button id="btnReset" class="rail-btn" title="Sıfırla">↺</button>
       </aside>
 
       <div id="customBar" class="custom-bar hidden">
         <div class="custom-bar-info">
           <strong id="customPoseCount">Kayıtlı Poz: 0 / 8</strong>
-          <span id="customPoseHint">Eklemleri sürükleyip Poz Ekle'ye basın</span>
+          <div class="custom-pose-meta">
+            <label>Süre:
+              <select id="selPoseDur">
+                <option value="0.4">0.4s</option>
+                <option value="0.75" selected>0.75s</option>
+                <option value="1.2">1.2s</option>
+                <option value="1.8">1.8s</option>
+              </select>
+            </label>
+            <label>Geçiş:
+              <select id="selPoseEasing">
+                <option value="SMOOTH" selected>Akıcı</option>
+                <option value="LINEAR">Doğrusal</option>
+                <option value="BOUNCE">Yaylı</option>
+              </select>
+            </label>
+          </div>
         </div>
         <div class="custom-bar-actions">
           <button id="btnCustomAdd" class="icon-btn primary">● Poz Ekle</button>
@@ -62,50 +101,172 @@
       <div id="stageHint" class="stage-hint">Kişiyi yakalayıp sürükleyin veya fırlatın</div>
     </main>
 
-    <!-- Right Studio Sidebar -->
+    <!-- Right Tabbed Studio Sidebar -->
     <aside class="sidebar">
-      <section>
-        <div class="section-title">Animasyon Tarzları</div>
-        <div id="styleGrid" class="style-grid"></div>
-      </section>
+      <nav class="sidebar-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="styles">🎭 Tarzlar</button>
+        <button class="tab-btn" data-tab="wardrobe">👗 Kıyafet</button>
+        <button class="tab-btn" data-tab="game">🎮 Oyun</button>
+        <button class="tab-btn" data-tab="physics">⚙️ Fizik</button>
+      </nav>
 
-      <section>
-        <div class="section-title">Sahne Teması</div>
-        <div id="themeRow" class="theme-row"></div>
-      </section>
+      <!-- TAB 1: STYLES, THEMES & POSE LIBRARY -->
+      <div id="panel-styles" class="tab-panel active">
+        <section>
+          <div class="section-title">Animasyon Tarzları</div>
+          <div id="styleGrid" class="style-grid"></div>
+        </section>
 
-      <section>
-        <div class="section-title">Fizik Ayarları</div>
-        <div class="slider-group">
-          <div class="slider-item">
-            <label for="rngGravity">Yerçekimi <span id="valGravity">100%</span></label>
-            <input id="rngGravity" type="range" min="0" max="2" step="0.05" value="1" />
+        <section>
+          <div class="section-title">Sahne Teması</div>
+          <div id="themeRow" class="theme-row"></div>
+        </section>
+
+        <section>
+          <div class="section-title">Kayıtlı Poz Kütüphanesi</div>
+          <div class="inline-form">
+            <input id="posePackName" type="text" placeholder="Sekans adı..." maxlength="28" />
+            <button id="btnSavePosePack" class="chip selected">Kaydet</button>
           </div>
-          <div class="slider-item">
-            <label for="rngSpeed">Hız <span id="valSpeed">1.0x</span></label>
-            <input id="rngSpeed" type="range" min="0.4" max="2.2" step="0.1" value="1" />
-          </div>
-          <div class="slider-item">
-            <label for="rngBounce">Esneklik <span id="valBounce">45%</span></label>
-            <input id="rngBounce" type="range" min="0.1" max="0.85" step="0.05" value="0.45" />
+          <div id="posePackList" class="pack-list"></div>
+        </section>
+      </div>
+
+      <!-- TAB 2: 52 OUTFITS, COSTUMES & ACCESSORIES -->
+      <div id="panel-wardrobe" class="tab-panel">
+        <div id="puppetTargetRow" class="sub-tabs hidden">
+          <button id="btnTargetP1" class="sub-tab active">Kukla 1</button>
+          <button id="btnTargetP2" class="sub-tab">Kukla 2</button>
+        </div>
+
+        <div class="sub-tabs">
+          <button class="sub-tab active" data-wtab="READY_WEAR">Kıyafet (26)</button>
+          <button class="sub-tab" data-wtab="COSTUME_PALETTE">Kostüm (26)</button>
+          <button class="sub-tab" data-wtab="ACCESSORIES">Aksesuar</button>
+        </div>
+
+        <div id="wardrobeControls" class="wardrobe-toolbar">
+          <input id="wardrobeSearch" type="search" placeholder="Kıyafet veya kostüm ara..." />
+          <div class="toolbar-row">
+            <button id="btnRandomOutfit" class="chip selected">🎲 Rastgele</button>
+            <button id="btnResetOutfit" class="chip">↺ Orijinal</button>
+            <button id="btnAiOutfitRender" class="chip accent" title="İsteğe bağlı Gemini API anahtarıyla fotogerçekçi render">✨ AI</button>
           </div>
         </div>
-      </section>
 
-      <section>
-        <div class="toggle-row">
-          <div>
-            <strong>İskelet Göster</strong>
-            <small>Canlı eklem ve kemik çizgileri</small>
-          </div>
-          <input id="chkSkeleton" type="checkbox" />
+        <div id="activeOutfitBanner" class="active-outfit-banner hidden"></div>
+        <div id="outfitGrid" class="outfit-grid"></div>
+
+        <div id="accessorySection" class="hidden">
+          <div class="section-title">Eklem Aksesuarları</div>
+          <div id="accessoryGrid" class="prop-grid"></div>
         </div>
-      </section>
+      </div>
 
-      <section class="btn-stack">
-        <button id="btnSidebarPhoto" class="btn-full primary">📷 Kendi Fotoğrafını Yükle</button>
-        <button id="btnLoadDefault" class="btn-full">✨ Varsayılan Örnek Modele Dön</button>
-      </section>
+      <!-- TAB 3: PROPS, FORCE TOOLS, DUAL PUPPET & MINI-GAMES -->
+      <div id="panel-game" class="tab-panel">
+        <section>
+          <div class="section-title">Etkileşim Aracı</div>
+          <div id="forceToolGrid" class="prop-grid"></div>
+        </section>
+
+        <section>
+          <div class="section-title">Sahne Engelleri &amp; Objeler</div>
+          <div id="propGrid" class="prop-grid"></div>
+          <button id="btnClearProps" class="btn-full" style="margin-top:8px;">🧹 Sahne Objelerini Temizle</button>
+        </section>
+
+        <section>
+          <div class="section-title">Çift Kukla Modu</div>
+          <div class="btn-stack">
+            <button id="btnToggleSecondPuppet" class="btn-full primary">👯 2. Kukla Ekle</button>
+            <button id="btnLoadSecondPhoto" class="btn-full hidden">📷 2. Kukla İçin Fotoğraf Seç</button>
+          </div>
+        </section>
+
+        <section>
+          <div class="section-title">Mini Oyunlar</div>
+          <div id="miniGameList" class="minigame-list"></div>
+        </section>
+      </div>
+
+      <!-- TAB 4: PHYSICS, AUDIO, BEAT SYNC & OPTIONAL AI -->
+      <div id="panel-physics" class="tab-panel">
+        <section>
+          <div class="section-title">Fizik Ayarları</div>
+          <div class="slider-group">
+            <div class="slider-item">
+              <label for="rngGravity">Yerçekimi <span id="valGravity">100%</span></label>
+              <input id="rngGravity" type="range" min="0" max="2" step="0.05" value="1" />
+            </div>
+            <div class="slider-item">
+              <label for="rngSpeed">Hız <span id="valSpeed">1.0x</span></label>
+              <input id="rngSpeed" type="range" min="0.4" max="2.2" step="0.1" value="1" />
+            </div>
+            <div class="slider-item">
+              <label for="rngBounce">Esneklik <span id="valBounce">45%</span></label>
+              <input id="rngBounce" type="range" min="0.1" max="0.85" step="0.05" value="0.45" />
+            </div>
+          </div>
+        </section>
+
+        <section class="toggle-stack">
+          <div class="toggle-row">
+            <div>
+              <strong>Ağır Çekim (0.25x)</strong>
+              <small>Sinematik fizik simülasyonu</small>
+            </div>
+            <input id="chkSlowMo" type="checkbox" />
+          </div>
+          <div class="toggle-row">
+            <div>
+              <strong>Ses Efektleri</strong>
+              <small>Çarpma, zıplama ve skor sesleri</small>
+            </div>
+            <input id="chkSound" type="checkbox" checked />
+          </div>
+          <div class="toggle-row">
+            <div>
+              <strong>Ritim Senkronu (BPM)</strong>
+              <small>Zeminde ritim nabzı ve otomatik tempo</small>
+            </div>
+            <input id="chkBeatSync" type="checkbox" />
+          </div>
+          <div id="bpmWrap" class="slider-item hidden" style="padding:0 4px;">
+            <label for="rngBpm">Tempo <span id="valBpm">118 BPM</span></label>
+            <input id="rngBpm" type="range" min="75" max="160" step="1" value="118" />
+          </div>
+          <div class="toggle-row">
+            <div>
+              <strong>Hareket İzleri</strong>
+              <small>El ve ayaklarda neon iz efekti</small>
+            </div>
+            <input id="chkTrails" type="checkbox" checked />
+          </div>
+          <div class="toggle-row">
+            <div>
+              <strong>İskelet Göster</strong>
+              <small>Canlı eklem ve kemik çizgileri</small>
+            </div>
+            <input id="chkSkeleton" type="checkbox" />
+          </div>
+        </section>
+
+        <section>
+          <div class="section-title">İsteğe Bağlı AI Render (Tarayıcı)</div>
+          <p class="helper-note">52 kıyafet tarayıcıda anında çalışır. Fotogerçekçi AI A-Poz / kıyafet renderı için isterseniz kendi Gemini API anahtarınızı yalnızca bu tarayıcıya kaydedebilirsiniz.</p>
+          <div class="inline-form">
+            <input id="inputGeminiKey" type="password" placeholder="Gemini API Anahtarı (isteğe bağlı)" />
+            <button id="btnSaveGeminiKey" class="chip selected">Kaydet</button>
+          </div>
+          <button id="btnAiAPose" class="btn-full" style="margin-top:8px;">✨ Aktif Fotoğrafı AI A-Poz Renderla</button>
+        </section>
+
+        <section class="btn-stack">
+          <button id="btnSidebarPhoto" class="btn-full primary">📷 Kendi Fotoğrafını Yükle</button>
+          <button id="btnLoadDefault" class="btn-full">✨ Varsayılan Örnek Modele Dön</button>
+        </section>
+      </div>
     </aside>
   </div>
 
@@ -139,6 +300,8 @@
   <div id="toast" class="toast"></div>
 
   <script src="assets/sample-data.js"></script>
+  <script src="outfits.js"></script>
+  <script src="extras.js"></script>
   <script src="engine.js"></script>
   <script src="app.js"></script>
 </body>
