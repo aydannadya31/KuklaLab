@@ -64,11 +64,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.AccessoryType
+import com.example.model.ColorPaletteFilter
 import com.example.model.OutfitCategory
 import com.example.model.OutfitPreset
 import com.example.model.PoseEasing
 import com.example.model.PuppetSlot
 import com.example.model.SavedPosePack
+import com.example.model.StyleMatchCombo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,7 +79,8 @@ fun WardrobeAndAccessoriesSheet(
     onDismiss: () -> Unit,
     onSelectSlot: (PuppetSlot) -> Unit,
     onApplyOutfit: (OutfitPreset, String) -> Unit,
-    onApplyRandomOutfit: (OutfitCategory?) -> Unit,
+    onApplyStyleCombo: (StyleMatchCombo) -> Unit,
+    onApplyRandomOutfit: (OutfitCategory?, ColorPaletteFilter) -> Unit,
     onRestoreOriginal: () -> Unit,
     onToggleAccessory: (AccessoryType) -> Unit,
     onClearError: () -> Unit
@@ -85,6 +88,7 @@ fun WardrobeAndAccessoriesSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var tabIndex by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedColorFilter by remember { mutableStateOf(ColorPaletteFilter.ALL) }
     var customPrompt by remember { mutableStateOf("") }
 
     val activeAccessories = if (uiState.activeSlot == PuppetSlot.PRIMARY) {
@@ -147,7 +151,7 @@ fun WardrobeAndAccessoriesSheet(
                                 1 -> OutfitCategory.COSTUME_PALETTE
                                 else -> null
                             }
-                            onApplyRandomOutfit(cat)
+                            onApplyRandomOutfit(cat, selectedColorFilter)
                         },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier.testTag("wardrobe_random_button")
@@ -236,11 +240,91 @@ fun WardrobeAndAccessoriesSheet(
                     0, 1 -> {
                         val baseList = if (tabIndex == 0) OutfitPreset.readyWearList else OutfitPreset.costumePaletteList
                         val query = searchQuery.trim().lowercase()
-                        val filtered = if (query.isEmpty()) {
-                            baseList
-                        } else {
-                            baseList.filter {
-                                it.titleTr.lowercase().contains(query) || it.subtitleTr.lowercase().contains(query)
+                        val filtered = baseList.filter { preset ->
+                            selectedColorFilter.matches(preset) && (
+                                query.isEmpty() ||
+                                    preset.titleTr.lowercase().contains(query) ||
+                                    preset.subtitleTr.lowercase().contains(query)
+                                )
+                        }
+
+                        // Quick Style-Matching Combinations Strip
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Hızlı Stil Eşleştirme Kombinleri",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Text(
+                                    text = "Kıyafet + Aksesuar + Sahne",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(StyleMatchCombo.curatedCombos, key = { it.id }) { combo ->
+                                    val isComboActive = combo.outfit == activeOutfit &&
+                                        combo.accessories.all { it in activeAccessories } &&
+                                        combo.stageTheme == uiState.stageTheme
+                                    StyleComboQuickCard(
+                                        combo = combo,
+                                        isActive = isComboActive,
+                                        onClick = { onApplyStyleCombo(combo) }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Color Palette Recommendations Filter Strip
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Renk Paleti Önerileri",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${filtered.size} seçenek",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(ColorPaletteFilter.entries) { colorFilter ->
+                                    val selected = selectedColorFilter == colorFilter
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { selectedColorFilter = colorFilter },
+                                        leadingIcon = {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                colorFilter.previewColors.take(2).forEach { hex ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(10.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(hex))
+                                                            .border(0.8.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        label = { Text(colorFilter.titleTr, style = MaterialTheme.typography.labelMedium) },
+                                        modifier = Modifier.testTag("color_filter_${colorFilter.name.lowercase()}"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    )
+                                }
                             }
                         }
 
@@ -260,7 +344,7 @@ fun WardrobeAndAccessoriesSheet(
 
                         if (filtered.isEmpty()) {
                             Text(
-                                text = "Aramanızla eşleşen kıyafet bulunamadı.",
+                                text = "Bu renk paleti veya aramayla eşleşen kıyafet bulunamadı.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -358,6 +442,71 @@ fun WardrobeAndAccessoriesSheet(
                 Spacer(Modifier.height(14.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun StyleComboQuickCard(
+    combo: StyleMatchCombo,
+    isActive: Boolean,
+    onClick: () -> Unit
+) {
+    val swatchColors = combo.outfit.paletteColors.map { Color(it) }
+    Column(
+        modifier = Modifier
+            .width(156.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (isActive) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .border(
+                width = if (isActive) 2.dp else 1.dp,
+                color = if (isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable { onClick() }
+            .padding(10.dp)
+            .testTag("style_combo_${combo.id}"),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                swatchColors.forEach { c ->
+                    Box(
+                        modifier = Modifier
+                            .size(11.dp)
+                            .clip(CircleShape)
+                            .background(c)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = if (isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        Text(
+            text = combo.titleTr,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = combo.subtitleTr,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

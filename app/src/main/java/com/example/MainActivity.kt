@@ -11,10 +11,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
+import com.example.ui.PasscodeGateScreen
 import com.example.ui.RigEditorScreen
 import com.example.ui.ScreenMode
 import com.example.ui.StageScreen
@@ -34,33 +38,41 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             KuklaLabTheme {
-                val context = LocalContext.current
-                val viewModel: StudioViewModel = viewModel()
-                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                var isUnlocked by rememberSaveable { mutableStateOf(false) }
 
-                LaunchedEffect(Unit) {
-                    viewModel.initializeIfNeeded(context)
-                }
+                if (!isUnlocked) {
+                    PasscodeGateScreen(
+                        onUnlocked = { isUnlocked = true }
+                    )
+                } else {
+                    val context = LocalContext.current
+                    val viewModel: StudioViewModel = viewModel()
+                    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-                AnimatedContent(
-                    targetState = uiState.screenMode,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "screen_mode_transition"
-                ) { mode ->
-                    when (mode) {
-                        ScreenMode.STAGE -> StageScreen(
-                            uiState = uiState,
-                            viewModel = viewModel
-                        )
+                    LaunchedEffect(Unit) {
+                        viewModel.initializeIfNeeded(context)
+                    }
 
-                        ScreenMode.RIG_EDITOR -> RigEditorScreen(
-                            uiState = uiState,
-                            onUpdateJoint = viewModel::updateDraftJoint,
-                            onToggleRemoveBg = viewModel::setDraftRemoveBackground,
-                            onAutoFit = viewModel::autoFitDraftRig,
-                            onApply = viewModel::applyDraftRig,
-                            onBack = viewModel::closeRigEditor
-                        )
+                    AnimatedContent(
+                        targetState = uiState.screenMode,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "screen_mode_transition"
+                    ) { mode ->
+                        when (mode) {
+                            ScreenMode.STAGE -> StageScreen(
+                                uiState = uiState,
+                                viewModel = viewModel
+                            )
+
+                            ScreenMode.RIG_EDITOR -> RigEditorScreen(
+                                uiState = uiState,
+                                onUpdateJoint = viewModel::updateDraftJoint,
+                                onToggleRemoveBg = viewModel::setDraftRemoveBackground,
+                                onAutoFit = viewModel::autoFitDraftRig,
+                                onApply = viewModel::applyDraftRig,
+                                onBack = viewModel::closeRigEditor
+                            )
+                        }
                     }
                 }
             }

@@ -9,7 +9,32 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body class="app-locked">
+  <!-- Entry Passcode Gate (Blocks studio until unlocked) -->
+  <div id="authGate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <form id="authForm" class="auth-card" autocomplete="off">
+      <div class="auth-icon-badge" aria-hidden="true">🔒</div>
+      <h1 id="authTitle" class="auth-title">KuklaLab Web</h1>
+      <p class="auth-sub">Devam etmek için erişim şifresini girin</p>
+
+      <div class="auth-input-wrap">
+        <input
+          id="authPasswordInput"
+          type="password"
+          placeholder="Şifre"
+          autocomplete="off"
+          autofocus
+          required
+        />
+        <button id="btnToggleAuthVis" type="button" class="auth-eye-btn" title="Şifreyi Göster/Gizle" aria-label="Şifreyi Göster/Gizle">👁</button>
+      </div>
+
+      <div id="authError" class="auth-error hidden">Hatalı şifre. Lütfen tekrar deneyin.</div>
+
+      <button id="btnAuthSubmit" type="submit" class="btn-full primary auth-submit">Giriş Yap</button>
+    </form>
+  </div>
+
   <input id="photoInput" type="file" accept="image/*" hidden />
   <input id="secondPhotoInput" type="file" accept="image/*" hidden />
 
@@ -146,6 +171,18 @@
         </div>
 
         <div id="wardrobeControls" class="wardrobe-toolbar">
+          <div class="wardrobe-section-head">
+            <span>Hızlı Stil Eşleştirme</span>
+            <small>Kıyafet + Aksesuar + Sahne</small>
+          </div>
+          <div id="styleComboStrip" class="combo-strip"></div>
+
+          <div class="wardrobe-section-head">
+            <span>Renk Paleti Önerileri</span>
+            <small id="wardrobeMatchCount">26 seçenek</small>
+          </div>
+          <div id="colorFilterStrip" class="color-filter-strip"></div>
+
           <input id="wardrobeSearch" type="search" placeholder="Kıyafet veya kostüm ara..." />
           <div class="toolbar-row">
             <button id="btnRandomOutfit" class="chip selected">🎲 Rastgele</button>

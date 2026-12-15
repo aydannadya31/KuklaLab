@@ -29,4 +29,9 @@
     <string name="hint_ragdoll_drag">Kişiyi yakalayıp sürükleyin veya fırlatın</string>
     <string name="hint_custom_loop">Eklemleri sürükleyip poz kaydedin, ardından oynatın</string>
     <string name="share_chooser_title">KuklaLab Karesini Paylaş</string>
+    <string name="passcode_subtitle">Devam etmek için erişim şifresini girin</string>
+    <string name="passcode_label">Şifre</string>
+    <string name="passcode_submit">Giriş Yap</string>
+    <string name="passcode_error">Hatalı şifre. Lütfen tekrar deneyin.</string>
+    <string name="passcode_toggle_visibility">Şifreyi göster veya gizle</string>
 </resources>

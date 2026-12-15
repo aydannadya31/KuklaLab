@@ -28,11 +28,14 @@ import com.example.model.InteractionTool
 import com.example.model.JointId
 import com.example.model.MiniGameHudState
 import com.example.model.MiniGameMode
+import com.example.model.ColorPaletteFilter
 import com.example.model.NormalizedRig
+import com.example.model.OutfitCategory
 import com.example.model.OutfitPreset
 import com.example.model.PoseEasing
 import com.example.model.PuppetAssets
 import com.example.model.PuppetSlot
+import com.example.model.StyleMatchCombo
 import com.example.model.SavedPosePack
 import com.example.model.StagePropType
 import com.example.model.StageTheme
@@ -320,12 +323,33 @@ class StudioViewModel : ViewModel() {
         }
     }
 
-    fun applyRandomOutfit(category: com.example.model.OutfitCategory?) {
-        val pool = when (category) {
-            com.example.model.OutfitCategory.READY_WEAR -> OutfitPreset.readyWearList
-            com.example.model.OutfitCategory.COSTUME_PALETTE -> OutfitPreset.costumePaletteList
+    fun applyStyleMatchCombo(combo: StyleMatchCombo) {
+        _uiState.update { state ->
+            val next = if (state.activeSlot == PuppetSlot.PRIMARY) {
+                state.copy(primaryAccessories = combo.accessories, stageTheme = combo.stageTheme)
+            } else {
+                state.copy(secondaryAccessories = combo.accessories, stageTheme = combo.stageTheme)
+            }
+            if (combo.suggestedStyle != null) {
+                next.copy(activeStyle = combo.suggestedStyle, isPlaying = true)
+            } else {
+                next
+            }
+        }
+        soundEngine?.play(SoundEffect.POP, _uiState.value.soundEnabled)
+        applyAiOutfit(combo.outfit)
+    }
+
+    fun applyRandomOutfit(
+        category: OutfitCategory?,
+        colorFilter: ColorPaletteFilter = ColorPaletteFilter.ALL
+    ) {
+        val basePool = when (category) {
+            OutfitCategory.READY_WEAR -> OutfitPreset.readyWearList
+            OutfitCategory.COSTUME_PALETTE -> OutfitPreset.costumePaletteList
             null -> OutfitPreset.entries
         }
+        val pool = basePool.filter { colorFilter.matches(it) }.ifEmpty { basePool }
         val current = if (_uiState.value.activeSlot == PuppetSlot.PRIMARY) {
             _uiState.value.activePrimaryOutfit
         } else {

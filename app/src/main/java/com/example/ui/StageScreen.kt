@@ -701,6 +701,7 @@ fun StageScreen(
                 onDismiss = { viewModel.setShowWardrobeSheet(false) },
                 onSelectSlot = viewModel::setActivePuppetSlot,
                 onApplyOutfit = viewModel::applyAiOutfit,
+                onApplyStyleCombo = viewModel::applyStyleMatchCombo,
                 onApplyRandomOutfit = viewModel::applyRandomOutfit,
                 onRestoreOriginal = viewModel::restoreOriginalOutfit,
                 onToggleAccessory = viewModel::toggleAccessory,

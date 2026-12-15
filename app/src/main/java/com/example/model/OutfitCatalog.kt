@@ -395,3 +395,148 @@ enum class OutfitPreset(
         val costumePaletteList: List<OutfitPreset> = entries.filter { it.category == OutfitCategory.COSTUME_PALETTE }
     }
 }
+
+/**
+ * Curated color-palette suggestion filters for quickly narrowing down the 52 outfits & costumes.
+ */
+enum class ColorPaletteFilter(
+    val titleTr: String,
+    val previewColors: List<Long>
+) {
+    ALL("Tümü", listOf(0xFFFF6B35, 0xFF2DD4BF, 0xFFFBBF24)),
+    WARM_FIRE("Sıcak & Ateş", listOf(0xFFFF6B35, 0xFFDC2626, 0xFFFBBF24)),
+    NEON_CYBER("Neon & Siber", listOf(0xFF06B6D4, 0xFFD946EF, 0xFFEC4899)),
+    COOL_OCEAN("Soğuk & Deniz", listOf(0xFF1D4ED8, 0xFF2DD4BF, 0xFF0EA5E9)),
+    DARK_NOBLE("Koyu & Asil", listOf(0xFF0F172A, 0xFF334155, 0xFF64748B)),
+    EARTH_NATURE("Doğal & Toprak", listOf(0xFFB59B6D, 0xFF4D6B4A, 0xFF78350F)),
+    LIGHT_PASTEL("Açık & Pastel", listOf(0xFFF8FAFC, 0xFFC4B5FD, 0xFF7DD3FC)),
+    ROYAL_GOLD("Altın & Kraliyet", listOf(0xFFF59E0B, 0xFF881337, 0xFF5B21B6));
+
+    fun matches(preset: OutfitPreset): Boolean {
+        if (this == ALL) return true
+        return preset.paletteColors.any { argb -> colorMatchesFamily(argb, this) }
+    }
+
+    companion object {
+        private fun colorMatchesFamily(argb: Long, filter: ColorPaletteFilter): Boolean {
+            val r = ((argb shr 16) and 0xFF) / 255f
+            val g = ((argb shr 8) and 0xFF) / 255f
+            val b = (argb and 0xFF) / 255f
+            val maxC = maxOf(r, g, b)
+            val minC = minOf(r, g, b)
+            val delta = maxC - minC
+            val lum = (maxC + minC) * 0.5f
+            val sat = if (delta < 0.001f) 0f else delta / (1f - kotlin.math.abs(2f * lum - 1f)).coerceAtLeast(0.001f)
+            val hue = when {
+                delta < 0.001f -> 0f
+                maxC == r -> 60f * (((g - b) / delta) % 6f)
+                maxC == g -> 60f * (((b - r) / delta) + 2f)
+                else -> 60f * (((r - g) / delta) + 4f)
+            }.let { if (it < 0f) it + 360f else it }
+
+            return when (filter) {
+                ALL -> true
+                WARM_FIRE -> sat > 0.45f && lum in 0.25f..0.68f && (hue <= 52f || hue >= 342f)
+                NEON_CYBER -> sat > 0.62f && lum in 0.42f..0.72f && (hue in 175f..205f || hue in 278f..340f)
+                COOL_OCEAN -> sat > 0.35f && lum in 0.22f..0.70f && hue in 162f..240f
+                DARK_NOBLE -> lum < 0.20f || (sat < 0.24f && lum < 0.42f)
+                EARTH_NATURE -> (hue in 24f..155f && sat in 0.16f..0.68f && lum in 0.18f..0.68f)
+                LIGHT_PASTEL -> lum >= 0.78f || (lum >= 0.68f && sat <= 0.60f)
+                ROYAL_GOLD -> (sat > 0.50f && hue in 36f..54f && lum in 0.42f..0.62f) ||
+                    (sat > 0.42f && lum in 0.20f..0.52f && (hue in 252f..345f))
+            }
+        }
+    }
+}
+
+/**
+ * Curated 1-tap style-matching combinations pairing an outfit, matching joint accessories,
+ * and a complementary stage theme (plus optional signature animation style).
+ */
+data class StyleMatchCombo(
+    val id: String,
+    val titleTr: String,
+    val subtitleTr: String,
+    val outfit: OutfitPreset,
+    val accessories: Set<AccessoryType>,
+    val stageTheme: StageTheme,
+    val suggestedStyle: AnimationStyle? = null
+) {
+    companion object {
+        val curatedCombos: List<StyleMatchCombo> = listOf(
+            StyleMatchCombo(
+                id = "cyber_stage",
+                titleTr = "Siber Sahne",
+                subtitleTr = "Neon Zırh + Gözlük + Kanat",
+                outfit = OutfitPreset.CYBER_NEON,
+                accessories = setOf(AccessoryType.SUNGLASSES, AccessoryType.WINGS),
+                stageTheme = StageTheme.NEON_GRID,
+                suggestedStyle = AnimationStyle.ROBOT_POP
+            ),
+            StyleMatchCombo(
+                id = "royal_gala",
+                titleTr = "Kraliyet Galası",
+                subtitleTr = "Kadife + Taç + Pelerin",
+                outfit = OutfitPreset.ROYAL_MONARCH,
+                accessories = setOf(AccessoryType.CROWN, AccessoryType.CAPE),
+                stageTheme = StageTheme.SUNSET_STAGE,
+                suggestedStyle = AnimationStyle.WAVE_HELLO
+            ),
+            StyleMatchCombo(
+                id = "hero_action",
+                titleTr = "Süper Kahraman",
+                subtitleTr = "Kızıl Kostüm + Pelerin",
+                outfit = OutfitPreset.SUPERHERO,
+                accessories = setOf(AccessoryType.CAPE),
+                stageTheme = StageTheme.STUDIO_DARK,
+                suggestedStyle = AnimationStyle.MARTIAL_KICK
+            ),
+            StyleMatchCombo(
+                id = "street_star",
+                titleTr = "Sokak Yıldızı",
+                subtitleTr = "Hoodie + Gözlük + Neon",
+                outfit = OutfitPreset.STREETWEAR,
+                accessories = setOf(AccessoryType.SUNGLASSES),
+                stageTheme = StageTheme.NEON_GRID,
+                suggestedStyle = AnimationStyle.DANCE_GROOVE
+            ),
+            StyleMatchCombo(
+                id = "space_voyager",
+                titleTr = "Uzay Yolcusu",
+                subtitleTr = "Astronot + Neon Kanat",
+                outfit = OutfitPreset.SPACE_SUIT,
+                accessories = setOf(AccessoryType.WINGS),
+                stageTheme = StageTheme.SPACE_VOID,
+                suggestedStyle = AnimationStyle.ZERO_GRAVITY
+            ),
+            StyleMatchCombo(
+                id = "disco_80s_fever",
+                titleTr = "80'ler Disko",
+                subtitleTr = "Neon Ceket + Gözlük",
+                outfit = OutfitPreset.DISCO_80S,
+                accessories = setOf(AccessoryType.SUNGLASSES),
+                stageTheme = StageTheme.SUNSET_STAGE,
+                suggestedStyle = AnimationStyle.DANCE_GROOVE
+            ),
+            StyleMatchCombo(
+                id = "pirate_legend",
+                titleTr = "Korsan Efsanesi",
+                subtitleTr = "Kaptan Ceketi + Pelerin",
+                outfit = OutfitPreset.PIRATE_CAPTAIN,
+                accessories = setOf(AccessoryType.CAPE),
+                stageTheme = StageTheme.SUNSET_STAGE,
+                suggestedStyle = AnimationStyle.IDLE_STAND
+            ),
+            StyleMatchCombo(
+                id = "gala_vip",
+                titleTr = "Gece VIP",
+                subtitleTr = "Smokin + Taç + Gözlük",
+                outfit = OutfitPreset.GALA_TUXEDO,
+                accessories = setOf(AccessoryType.CROWN, AccessoryType.SUNGLASSES),
+                stageTheme = StageTheme.STUDIO_DARK,
+                suggestedStyle = AnimationStyle.WAVE_HELLO
+            )
+        )
+    }
+}
+
