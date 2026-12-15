@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">KuklaLab</string>
+    <string name="action_pick_photo">Fotoğraf Seç</string>
+    <string name="action_edit_rig">Eklemleri Ayarla</string>
+    <string name="action_share_frame">Kare Paylaş</string>
+    <string name="action_auto_fit">Otomatik Hizala</string>
+    <string name="action_apply_rig">Animasyona Başla</string>
+    <string name="action_reset_pose">Sıfırla</string>
+    <string name="action_jump">Zıplat</string>
+    <string name="action_tumble">Sars</string>
+    <string name="action_play">Oynat</string>
+    <string name="action_pause">Duraklat</string>
+    <string name="action_add_pose">Poz Ekle</string>
+    <string name="action_clear_poses">Temizle</string>
+    <string name="label_styles">Animasyon Tarzları</string>
+    <string name="label_physics">Fizik ve Sahne</string>
+    <string name="label_characters">Karakterler</string>
+    <string name="label_gravity">Yerçekimi</string>
+    <string name="label_speed">Hız</string>
+    <string name="label_bounciness">Esneklik</string>
+    <string name="label_tilt_gravity">Telefon Eğimi</string>
+    <string name="label_show_skeleton">İskelet Göster</string>
+    <string name="label_remove_bg">Arka Planı Temizle</string>
+    <string name="label_stage_theme">Sahne Teması</string>
+    <string name="rig_editor_title">Eklem Noktalarını Yerleştir</string>
+    <string name="rig_editor_hint">Noktaları kişinin baş, omuz, dirsek, el, kalça, diz ve ayaklarına sürükleyin.</string>
+    <string name="hint_ragdoll_drag">Kişiyi yakalayıp sürükleyin veya fırlatın</string>
+    <string name="hint_custom_loop">Eklemleri sürükleyip poz kaydedin, ardından oynatın</string>
+    <string name="share_chooser_title">KuklaLab Karesini Paylaş</string>
+</resources>

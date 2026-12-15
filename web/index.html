@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KuklaLab Web — 2D Ragdoll &amp; Animasyon Stüdyosu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <input id="photoInput" type="file" accept="image/*" hidden />
+
+  <div class="app-shell">
+    <!-- Left / Main Interactive Stage -->
+    <main class="stage-pane">
+      <canvas id="stageCanvas"></canvas>
+
+      <header class="top-bar">
+        <div class="brand-pill">
+          <span id="statusDot" class="status-dot"></span>
+          <div>
+            <div class="brand-title">KuklaLab Web</div>
+            <div id="activeStyleSub" class="brand-sub">Düz Duruş • Boşta Bekleme</div>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button id="btnPickPhoto" class="icon-btn primary" title="Fotoğraf Yükle">
+            <span>📷</span><span class="hide-mobile">Fotoğraf Seç</span>
+          </button>
+          <button id="btnEditRig" class="icon-btn" title="Eklemleri Ayarla">
+            <span>🦴</span><span class="hide-mobile">Eklemler</span>
+          </button>
+          <button id="btnDownloadFrame" class="icon-btn" title="Kareyi PNG İndir">
+            <span>⬇</span><span class="hide-mobile">Kare İndir</span>
+          </button>
+        </div>
+      </header>
+
+      <aside class="action-rail" aria-label="Fizik Kontrolleri">
+        <button id="btnPlayPause" class="rail-btn accent-primary" title="Duraklat"><span id="playIcon">⏸</span></button>
+        <button id="btnJump" class="rail-btn accent-gold" title="Zıplat">⚡</button>
+        <button id="btnTumble" class="rail-btn accent-mint" title="Sars">🎲</button>
+        <button id="btnRailSkeleton" class="rail-btn" title="İskelet Göster">👁</button>
+        <button id="btnReset" class="rail-btn" title="Sıfırla">↺</button>
+      </aside>
+
+      <div id="customBar" class="custom-bar hidden">
+        <div class="custom-bar-info">
+          <strong id="customPoseCount">Kayıtlı Poz: 0 / 8</strong>
+          <span id="customPoseHint">Eklemleri sürükleyip Poz Ekle'ye basın</span>
+        </div>
+        <div class="custom-bar-actions">
+          <button id="btnCustomAdd" class="icon-btn primary">● Poz Ekle</button>
+          <button id="btnCustomToggle" class="icon-btn">▶ Oynat</button>
+          <button id="btnCustomClear" class="icon-btn" title="Temizle">🗑</button>
+        </div>
+      </div>
+
+      <div id="stageHint" class="stage-hint">Kişiyi yakalayıp sürükleyin veya fırlatın</div>
+    </main>
+
+    <!-- Right Studio Sidebar -->
+    <aside class="sidebar">
+      <section>
+        <div class="section-title">Animasyon Tarzları</div>
+        <div id="styleGrid" class="style-grid"></div>
+      </section>
+
+      <section>
+        <div class="section-title">Sahne Teması</div>
+        <div id="themeRow" class="theme-row"></div>
+      </section>
+
+      <section>
+        <div class="section-title">Fizik Ayarları</div>
+        <div class="slider-group">
+          <div class="slider-item">
+            <label for="rngGravity">Yerçekimi <span id="valGravity">100%</span></label>
+            <input id="rngGravity" type="range" min="0" max="2" step="0.05" value="1" />
+          </div>
+          <div class="slider-item">
+            <label for="rngSpeed">Hız <span id="valSpeed">1.0x</span></label>
+            <input id="rngSpeed" type="range" min="0.4" max="2.2" step="0.1" value="1" />
+          </div>
+          <div class="slider-item">
+            <label for="rngBounce">Esneklik <span id="valBounce">45%</span></label>
+            <input id="rngBounce" type="range" min="0.1" max="0.85" step="0.05" value="0.45" />
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="toggle-row">
+          <div>
+            <strong>İskelet Göster</strong>
+            <small>Canlı eklem ve kemik çizgileri</small>
+          </div>
+          <input id="chkSkeleton" type="checkbox" />
+        </div>
+      </section>
+
+      <section class="btn-stack">
+        <button id="btnSidebarPhoto" class="btn-full primary">📷 Kendi Fotoğrafını Yükle</button>
+        <button id="btnLoadDefault" class="btn-full">✨ Varsayılan Örnek Modele Dön</button>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Interactive Joint Rig Editor Modal -->
+  <div id="rigModal" class="rig-modal hidden">
+    <div class="rig-header">
+      <div>
+        <h2>Eklem Noktalarını Yerleştir</h2>
+        <p>Noktaları kişinin baş, omuz, dirsek, el, kalça, diz ve ayaklarına sürükleyin.</p>
+      </div>
+      <button id="btnRigClose" class="icon-btn">✕ Kapat</button>
+    </div>
+
+    <div class="rig-canvas-wrap">
+      <canvas id="rigCanvas"></canvas>
+      <div id="rigJointBadge" class="rig-joint-badge hidden"></div>
+    </div>
+
+    <div class="rig-footer">
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;font-weight:600;">
+        <input id="chkRigRemoveBg" type="checkbox" />
+        <span>Arka Planı Otomatik Temizle</span>
+      </label>
+      <div class="rig-footer-actions">
+        <button id="btnRigAutoFit" class="icon-btn">✨ Otomatik Hizala</button>
+        <button id="btnRigApply" class="icon-btn primary">✓ Animasyona Başla</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="assets/sample-data.js"></script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

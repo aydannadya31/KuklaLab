@@ -1,0 +1,6 @@
+{
+  "name": "KuklaLab",
+  "description": "Fotoğraflardaki kişileri ragdoll fiziği ve kayıtlı dans, yürüyüş, aksiyon stilleriyle canlandıran 2D animasyon stüdyosu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
