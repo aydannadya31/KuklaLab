@@ -12,6 +12,9 @@
   const styleGrid = document.getElementById("styleGrid");
   const themeRow = document.getElementById("themeRow");
   const outfitGrid = document.getElementById("outfitGrid");
+  const styleComboStrip = document.getElementById("styleComboStrip");
+  const colorFilterStrip = document.getElementById("colorFilterStrip");
+  const wardrobeMatchCount = document.getElementById("wardrobeMatchCount");
   const accessoryGrid = document.getElementById("accessoryGrid");
   const forceToolGrid = document.getElementById("forceToolGrid");
   const propGrid = document.getElementById("propGrid");
@@ -83,6 +86,7 @@
 
     wardrobeTab: "READY_WEAR",
     wardrobeSearch: "",
+    colorFilterId: "ALL",
     isRecording: false,
     aiBusy: false
   };
@@ -182,6 +186,95 @@
     }
   }
 
+  function renderStyleCombos() {
+    if (!styleComboStrip) return;
+    const activeId = getActiveOutfitId();
+    const accSet = getActiveAccessories();
+    styleComboStrip.innerHTML = "";
+    for (const combo of STYLE_MATCH_COMBOS) {
+      const outfit = findOutfit(combo.outfitId);
+      const isSelected = activeId === combo.outfitId &&
+        combo.accessories.every(a => accSet.has(a)) &&
+        state.themeId === combo.themeId;
+
+      const card = document.createElement("button");
+      card.className = "combo-card" + (isSelected ? " selected" : "");
+
+      const top = document.createElement("div");
+      top.className = "combo-card-top";
+      const dots = document.createElement("div");
+      dots.className = "color-dot-pair";
+      if (outfit) {
+        for (const col of outfit.colors) {
+          const d = document.createElement("span");
+          d.className = "color-dot-mini";
+          d.style.backgroundColor = col;
+          dots.appendChild(d);
+        }
+      }
+      const spark = document.createElement("span");
+      spark.textContent = "✨";
+      spark.style.fontSize = "11px";
+      top.append(dots, spark);
+
+      const title = document.createElement("div");
+      title.className = "combo-card-title";
+      title.textContent = combo.title;
+
+      const sub = document.createElement("div");
+      sub.className = "combo-card-sub";
+      sub.textContent = combo.subtitle;
+
+      card.append(top, title, sub);
+      card.onclick = () => {
+        setActiveOutfitId(combo.outfitId);
+        accSet.clear();
+        for (const a of combo.accessories) accSet.add(a);
+        state.themeId = combo.themeId;
+        if (combo.styleId) {
+          state.styleId = combo.styleId;
+          state.isPlaying = true;
+        }
+        audio.playScore();
+        renderStyleCards();
+        renderThemeChips();
+        renderWardrobe();
+        updateHud();
+        showToast(`✨ ${combo.title} kombini uygulandı!`);
+      };
+      styleComboStrip.appendChild(card);
+    }
+  }
+
+  function renderColorFilters() {
+    if (!colorFilterStrip) return;
+    colorFilterStrip.innerHTML = "";
+    for (const cf of COLOR_PALETTE_FILTERS) {
+      const btn = document.createElement("button");
+      btn.className = "color-chip" + (state.colorFilterId === cf.id ? " selected" : "");
+
+      const pair = document.createElement("span");
+      pair.className = "color-dot-pair";
+      for (const col of cf.colors.slice(0, 2)) {
+        const dot = document.createElement("span");
+        dot.className = "color-dot-mini";
+        dot.style.backgroundColor = col;
+        pair.appendChild(dot);
+      }
+
+      const txt = document.createElement("span");
+      txt.textContent = cf.title;
+
+      btn.append(pair, txt);
+      btn.onclick = () => {
+        state.colorFilterId = cf.id;
+        audio.playPop();
+        renderWardrobe();
+      };
+      colorFilterStrip.appendChild(btn);
+    }
+  }
+
   function renderWardrobe() {
     const activeId = getActiveOutfitId();
     const activeOutfit = findOutfit(activeId);
@@ -210,14 +303,31 @@
 
     if (state.wardrobeTab === "ACCESSORIES") return;
 
+    renderStyleCombos();
+    renderColorFilters();
+
     const q = state.wardrobeSearch.trim().toLowerCase();
     const items = OUTFIT_CATALOG.filter(o => {
       if (o.category !== state.wardrobeTab) return false;
+      if (!matchesColorPaletteFilter(o, state.colorFilterId)) return false;
       if (!q) return true;
       return o.title.toLowerCase().includes(q) || o.subtitle.toLowerCase().includes(q);
     });
 
+    if (wardrobeMatchCount) {
+      wardrobeMatchCount.textContent = `${items.length} seçenek`;
+    }
+
     outfitGrid.innerHTML = "";
+    if (items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "helper-note";
+      empty.style.gridColumn = "1 / -1";
+      empty.textContent = "Bu renk paleti veya aramayla eşleşen kıyafet bulunamadı.";
+      outfitGrid.appendChild(empty);
+      return;
+    }
+
     for (const item of items) {
       const card = document.createElement("button");
       card.className = "outfit-card" + (item.id === activeId ? " selected" : "");
@@ -846,9 +956,11 @@
     renderWardrobe();
   };
   document.getElementById("btnRandomOutfit").onclick = () => {
-    const pool = state.wardrobeTab === "ACCESSORIES"
+    const basePool = state.wardrobeTab === "ACCESSORIES"
       ? OUTFIT_CATALOG
       : OUTFIT_CATALOG.filter(o => o.category === state.wardrobeTab);
+    const filteredPool = basePool.filter(o => matchesColorPaletteFilter(o, state.colorFilterId));
+    const pool = filteredPool.length > 0 ? filteredPool : basePool;
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (pick) {
       setActiveOutfitId(pick.id);
@@ -1088,16 +1200,109 @@
     requestAnimationFrame(tick);
   }
 
-  // Boot
-  renderStyleCards();
-  renderThemeChips();
-  renderWardrobe();
-  renderForceTools();
-  renderPropsButtons();
-  renderMiniGames();
-  renderPosePacks();
-  updateHud();
-  resizeStage();
-  loadSampleImage();
-  requestAnimationFrame(tick);
+  // Pure-JS SHA-256 so passcode check works offline (file://) and over HTTPS alike
+  function sha256Hex(ascii) {
+    const rightRotate = (v, a) => (v >>> a) | (v << (32 - a));
+    const maxWord = Math.pow(2, 32);
+    let result = "";
+    const words = [];
+    const asciiBitLength = ascii.length * 8;
+    const hash = [];
+    const k = [];
+    let primeCounter = 0;
+    const isComposite = {};
+    for (let candidate = 2; primeCounter < 64; candidate++) {
+      if (!isComposite[candidate]) {
+        for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+        hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+        k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+      }
+    }
+    ascii += "\x80";
+    while (ascii.length % 64 - 56) ascii += "\x00";
+    for (let i = 0; i < ascii.length; i++) {
+      const j = ascii.charCodeAt(i);
+      words[i >> 2] |= j << ((3 - i) % 4) * 8;
+    }
+    words[words.length] = (asciiBitLength / maxWord) | 0;
+    words[words.length] = asciiBitLength;
+    for (let j = 0; j < words.length;) {
+      const w = words.slice(j, (j += 16));
+      const oldHash = hash.slice(0);
+      for (let i = 0; i < 64; i++) {
+        const w15 = w[i - 15], w2 = w[i - 2];
+        const a = hash[0], e = hash[4];
+        const temp1 = hash[7] + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) + ((e & hash[5]) ^ ((~e) & hash[6])) + k[i] + (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) | 0);
+        const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+        hash.unshift((temp1 + temp2) | 0);
+        hash[4] = (hash[4] + temp1) | 0;
+        hash.pop();
+      }
+      for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+    }
+    for (let i = 0; i < 8; i++) {
+      for (let j = 3; j + 1; j--) {
+        const b = (hash[i] >> (j * 8)) & 255;
+        result += ((b < 16) ? 0 : "") + b.toString(16);
+      }
+    }
+    return result;
+  }
+
+  let hasBooted = false;
+  function bootStudio() {
+    if (hasBooted) return;
+    hasBooted = true;
+    renderStyleCards();
+    renderThemeChips();
+    renderWardrobe();
+    renderForceTools();
+    renderPropsButtons();
+    renderMiniGames();
+    renderPosePacks();
+    updateHud();
+    resizeStage();
+    loadSampleImage();
+    requestAnimationFrame(tick);
+  }
+
+  // Passcode Gate Controller (requires passcode before opening the web studio)
+  const EXPECTED_HASH = "007cb94b641101dfe2f06b0c1017b70588a893af4546b3645d5a40db42e08b0d";
+  const authGate = document.getElementById("authGate");
+  const authForm = document.getElementById("authForm");
+  const authInput = document.getElementById("authPasswordInput");
+  const authError = document.getElementById("authError");
+  const btnToggleAuthVis = document.getElementById("btnToggleAuthVis");
+
+  if (btnToggleAuthVis && authInput) {
+    btnToggleAuthVis.onclick = () => {
+      const showing = authInput.type === "text";
+      authInput.type = showing ? "password" : "text";
+      btnToggleAuthVis.textContent = showing ? "👁" : "🙈";
+    };
+  }
+
+  if (authForm && authInput && authGate) {
+    authInput.addEventListener("input", () => authError.classList.add("hidden"));
+    authForm.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const entered = (authInput.value || "").trim();
+      if (sha256Hex(entered) === EXPECTED_HASH) {
+        authError.classList.add("hidden");
+        document.body.classList.remove("app-locked");
+        authGate.classList.add("hidden");
+        authInput.value = "";
+        bootStudio();
+      } else {
+        authError.classList.remove("hidden");
+        authForm.classList.remove("shake");
+        void authForm.offsetWidth;
+        authForm.classList.add("shake");
+        authInput.select();
+      }
+    });
+  } else {
+    document.body.classList.remove("app-locked");
+    bootStudio();
+  }
 })();

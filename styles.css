@@ -38,6 +38,124 @@ html, body {
   display: none !important;
 }
 
+body.app-locked .app-shell {
+  display: none !important;
+}
+
+.auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 30%, #1c2438 0%, #0c0f16 70%, #07090e 100%);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 360px;
+  background: rgba(21, 25, 35, 0.94);
+  border: 1px solid var(--outline);
+  border-radius: 24px;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.auth-card.shake {
+  animation: authShake 0.36s ease;
+}
+
+@keyframes authShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(6px); }
+}
+
+.auth-icon-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: var(--primary-bg);
+  border: 1px solid var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+}
+
+.auth-title {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.auth-sub {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  margin-top: -6px;
+}
+
+.auth-input-wrap {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.auth-input-wrap input {
+  width: 100%;
+  height: 46px;
+  padding: 0 44px 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--outline);
+  background: var(--elevated);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+  user-select: text;
+  outline: none;
+}
+
+.auth-input-wrap input:focus {
+  border-color: var(--secondary);
+}
+
+.auth-eye-btn {
+  position: absolute;
+  right: 6px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.auth-error {
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--danger);
+  text-align: center;
+}
+
+.auth-submit {
+  height: 46px;
+  font-size: 14px;
+}
+
 .app-shell {
   display: grid;
   grid-template-columns: 1fr 370px;
@@ -493,6 +611,121 @@ html, body {
 .toolbar-row .chip {
   flex: 1;
   text-align: center;
+}
+
+.wardrobe-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.wardrobe-section-head small {
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--secondary);
+  font-size: 11px;
+}
+
+.combo-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.combo-card {
+  flex: 0 0 144px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  border: 1px solid var(--outline-subtle);
+  background: var(--elevated);
+  color: var(--text);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.combo-card:hover { border-color: var(--outline); }
+.combo-card:active { transform: scale(0.96); }
+.combo-card.selected {
+  background: var(--secondary-bg);
+  border-color: var(--secondary);
+}
+
+.combo-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.combo-card-title {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.combo-card-sub {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.color-filter-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.color-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--outline);
+  background: var(--elevated);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.color-chip.selected {
+  background: var(--primary-bg);
+  border-color: var(--primary);
+  color: var(--primary-light);
+}
+
+.color-dot-pair {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.color-dot-mini {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.55);
 }
 
 .active-outfit-banner {

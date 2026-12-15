@@ -62,6 +62,66 @@ const OUTFIT_CATALOG = [
   { id: "CIRCUS_RINGMASTER", title: "Sirk Şefi", subtitle: "Kırmızı Frak", category: "COSTUME_PALETTE", colors: ["#DC2626", "#FBBF24", "#18181B"], style: "ringmaster", prompt: "a vibrant circus ringmaster show costume: red tailcoat jacket with gold epaulets and braided trim, white waistcoat with black bow tie, tailored black trousers, and tall black boots (no hat)" }
 ];
 
+// Color Palette Recommendations Filter (8 curated families matching Android)
+const COLOR_PALETTE_FILTERS = [
+  { id: "ALL", title: "Tümü", colors: ["#FF6B35", "#2DD4BF", "#FBBF24"] },
+  { id: "WARM_FIRE", title: "Sıcak & Ateş", colors: ["#FF6B35", "#DC2626", "#FBBF24"] },
+  { id: "NEON_CYBER", title: "Neon & Siber", colors: ["#06B6D4", "#D946EF", "#EC4899"] },
+  { id: "COOL_OCEAN", title: "Soğuk & Deniz", colors: ["#1D4ED8", "#2DD4BF", "#0EA5E9"] },
+  { id: "DARK_NOBLE", title: "Koyu & Asil", colors: ["#0F172A", "#334155", "#64748B"] },
+  { id: "EARTH_NATURE", title: "Doğal & Toprak", colors: ["#B59B6D", "#4D6B4A", "#78350F"] },
+  { id: "LIGHT_PASTEL", title: "Açık & Pastel", colors: ["#F8FAFC", "#C4B5FD", "#7DD3FC"] },
+  { id: "ROYAL_GOLD", title: "Altın & Kraliyet", colors: ["#F59E0B", "#881337", "#5B21B6"] }
+];
+
+function hexMatchesColorFamily(hex, filterId) {
+  if (filterId === "ALL") return true;
+  const clean = hex.replace("#", "");
+  const num = parseInt(clean, 16);
+  const r = ((num >> 16) & 255) / 255;
+  const g = ((num >> 8) & 255) / 255;
+  const b = (num & 255) / 255;
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  const delta = maxC - minC;
+  const lum = (maxC + minC) * 0.5;
+  const sat = delta < 0.001 ? 0 : delta / Math.max(0.001, 1 - Math.abs(2 * lum - 1));
+  let hue = 0;
+  if (delta >= 0.001) {
+    if (maxC === r) hue = 60 * (((g - b) / delta) % 6);
+    else if (maxC === g) hue = 60 * ((b - r) / delta + 2);
+    else hue = 60 * ((r - g) / delta + 4);
+    if (hue < 0) hue += 360;
+  }
+  switch (filterId) {
+    case "WARM_FIRE": return sat > 0.45 && lum >= 0.25 && lum <= 0.68 && (hue <= 52 || hue >= 342);
+    case "NEON_CYBER": return sat > 0.62 && lum >= 0.42 && lum <= 0.72 && ((hue >= 175 && hue <= 205) || (hue >= 278 && hue <= 340));
+    case "COOL_OCEAN": return sat > 0.35 && lum >= 0.22 && lum <= 0.70 && hue >= 162 && hue <= 240;
+    case "DARK_NOBLE": return lum < 0.20 || (sat < 0.24 && lum < 0.42);
+    case "EARTH_NATURE": return hue >= 24 && hue <= 155 && sat >= 0.16 && sat <= 0.68 && lum >= 0.18 && lum <= 0.68;
+    case "LIGHT_PASTEL": return lum >= 0.78 || (lum >= 0.68 && sat <= 0.60);
+    case "ROYAL_GOLD": return (sat > 0.50 && hue >= 36 && hue <= 54 && lum >= 0.42 && lum <= 0.62) || (sat > 0.42 && lum >= 0.20 && lum <= 0.52 && hue >= 252 && hue <= 345);
+    default: return true;
+  }
+}
+
+function matchesColorPaletteFilter(outfit, filterId) {
+  if (!filterId || filterId === "ALL") return true;
+  return outfit.colors.some(c => hexMatchesColorFamily(c, filterId));
+}
+
+// 8 Curated 1-Tap Style-Matching Combinations (Outfit + Accessories + Stage Theme + Vibe)
+const STYLE_MATCH_COMBOS = [
+  { id: "cyber_stage", title: "Siber Sahne", subtitle: "Neon Zırh + Gözlük + Kanat", outfitId: "CYBER_NEON", accessories: ["SUNGLASSES", "WINGS"], themeId: "NEON_GRID", styleId: "ROBOT_POP" },
+  { id: "royal_gala", title: "Kraliyet Galası", subtitle: "Kadife + Taç + Pelerin", outfitId: "ROYAL_MONARCH", accessories: ["CROWN", "CAPE"], themeId: "SUNSET_STAGE", styleId: "WAVE_HELLO" },
+  { id: "hero_action", title: "Süper Kahraman", subtitle: "Kızıl Kostüm + Pelerin", outfitId: "SUPERHERO", accessories: ["CAPE"], themeId: "STUDIO_DARK", styleId: "MARTIAL_KICK" },
+  { id: "street_star", title: "Sokak Yıldızı", subtitle: "Hoodie + Gözlük + Neon", outfitId: "STREETWEAR", accessories: ["SUNGLASSES"], themeId: "NEON_GRID", styleId: "DANCE_GROOVE" },
+  { id: "space_voyager", title: "Uzay Yolcusu", subtitle: "Astronot + Neon Kanat", outfitId: "SPACE_SUIT", accessories: ["WINGS"], themeId: "SPACE_VOID", styleId: "ZERO_GRAVITY" },
+  { id: "disco_80s_fever", title: "80'ler Disko", subtitle: "Neon Ceket + Gözlük", outfitId: "DISCO_80S", accessories: ["SUNGLASSES"], themeId: "SUNSET_STAGE", styleId: "DANCE_GROOVE" },
+  { id: "pirate_legend", title: "Korsan Efsanesi", subtitle: "Kaptan Ceketi + Pelerin", outfitId: "PIRATE_CAPTAIN", accessories: ["CAPE"], themeId: "SUNSET_STAGE", styleId: "IDLE_STAND" },
+  { id: "gala_vip", title: "Gece VIP", subtitle: "Smokin + Taç + Gözlük", outfitId: "GALA_TUXEDO", accessories: ["CROWN", "SUNGLASSES"], themeId: "STUDIO_DARK", styleId: "WAVE_HELLO" }
+];
+
 // Articulated, joint-tracked 2D garment & costume renderer (zero-setup instant 1-tap wardrobe)
 const WardrobeRenderer = {
   drawCapsule(ctx, a, b, radius, fill, stroke, strokeW = 1.6, padA = 0, padB = 0) {
